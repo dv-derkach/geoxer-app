@@ -1,0 +1,197 @@
+/* Geoxer — мобильное приложение. Tailwind CSS v4: токены те же, что в веб-панели
+   (макеты Claude Design), повторяющиеся элементы — в слое components.
+   Шрифты лежат в сборке (@fontsource), чтобы приложение выглядело так же без сети. */
+@import 'tailwindcss';
+@import '@fontsource/inter/400.css';
+@import '@fontsource/inter/500.css';
+@import '@fontsource/inter/600.css';
+@import '@fontsource/inter/700.css';
+@import '@fontsource/manrope/700.css';
+@import '@fontsource/manrope/800.css';
+
+@theme {
+  --font-sans: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-head: Manrope, Inter, system-ui, sans-serif;
+
+  --color-bg: #F4F6F9;
+  --color-ink: #0F172A;
+  --color-ink-2: #334155;
+  --color-muted: #475569;
+  --color-faint: #64748B;
+  --color-quiet: #94A3B8;
+  --color-line: #E2E8F0;
+  --color-line-2: #CBD5E1;
+  --color-soft: #F1F5F9;
+  --color-soft-2: #F8FAFC;
+
+  --color-brand: #2563EB;
+  --color-primary: #1D4ED8;
+  --color-primary-ink: #1E40AF;
+  --color-primary-dark: #1E3A8A;
+  --color-primary-soft: #EFF6FF;
+  --color-primary-100: #DBEAFE;
+  --color-primary-200: #BFDBFE;
+  --color-primary-300: #93C5FD;
+
+  --color-ok: #15803D;
+  --color-ok-ink: #166534;
+  --color-ok-dark: #14532D;
+  --color-ok-soft: #DCFCE7;
+  --color-ok-bg: #F0FDF4;
+  --color-ok-line: #BBF7D0;
+  --color-ok-300: #86EFAC;
+
+  --color-warn: #C2410C;
+  --color-warn-ink: #9A3412;
+  --color-warn-dark: #7C2D12;
+  --color-warn-soft: #FFF7ED;
+  --color-warn-line: #FED7AA;
+  --color-warn-border: #FDBA74;
+
+  --color-amber-soft: #FFFBEB;
+  --color-amber-line: #FDE68A;
+
+  --color-danger: #B91C1C;
+  --color-danger-ink: #991B1B;
+  --color-danger-dark: #7F1D1D;
+  --color-danger-soft: #FEF2F2;
+  --color-danger-100: #FEE2E2;
+  --color-danger-line: #FECACA;
+  --color-danger-300: #FCA5A5;
+
+  --color-side: #0F172A;
+  --color-map: #E3E7EC;
+
+  --shadow-chip: 0 2px 6px rgba(15, 23, 42, .15);
+  --shadow-toast: 0 6px 16px rgba(15, 23, 42, .25);
+  --shadow-banner: 0 6px 16px rgba(15, 23, 42, .18);
+  --shadow-sheet: 0 -4px 20px rgba(15, 23, 42, .12);
+}
+
+:root {
+  --sat: env(safe-area-inset-top, 0px);
+  --sab: env(safe-area-inset-bottom, 0px);
+}
+
+html, body, #app {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-sans);
+  color: var(--color-ink);
+  background: #FFFFFF;
+  font-size: 16px;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+input, textarea { -webkit-user-select: text; user-select: text; }
+
+button { cursor: pointer; }
+button:disabled, [aria-disabled='true'] { cursor: default; }
+
+.tnum { font-variant-numeric: tabular-nums; }
+
+@keyframes gx-spin { to { transform: rotate(360deg); } }
+.spin { animation: gx-spin .9s linear infinite; }
+
+@keyframes gx-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }
+.skeleton { background: var(--color-line); animation: gx-pulse 1.4s ease-in-out infinite; }
+
+@layer components {
+  /* Экран с прокруткой: поля не сжимаются, экран прокручивается. */
+  .screen {
+    min-height: 100%;
+    box-sizing: border-box;
+    padding: calc(var(--sat) + 12px) 20px calc(var(--sab) + 28px);
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    background: #FFFFFF;
+  }
+
+  .h1 { margin: 0; font-family: var(--font-head); font-size: 28px; line-height: 1.2; font-weight: 800; }
+  .h2 { margin: 0; font-family: var(--font-head); font-size: 22px; line-height: 1.25; font-weight: 800; }
+  .lead { margin: 0; color: var(--color-muted); line-height: 1.5; }
+  .hint { color: var(--color-muted); font-size: 14px; }
+  .hint.err { color: var(--color-danger); font-weight: 500; }
+  .hint.ok { color: var(--color-ok); font-weight: 500; }
+
+  .field { display: flex; flex-direction: column; gap: 8px; }
+  .field > label { font-weight: 600; font-size: 15px; }
+
+  .input {
+    height: 52px;
+    box-sizing: border-box;
+    border: 1px solid var(--color-line-2);
+    border-radius: 12px;
+    padding: 0 14px;
+    font: inherit;
+    font-size: 17px;
+    color: var(--color-ink);
+    background: #FFFFFF;
+    outline: none;
+    width: 100%;
+  }
+  .input:focus { border: 2px solid var(--color-primary); padding: 0 13px; }
+  .input.invalid, .input[aria-invalid='true'] { border: 2px solid var(--color-danger); padding: 0 13px; }
+  .input:disabled { background: var(--color-soft-2); color: var(--color-muted); }
+  textarea.input { height: auto; padding: 10px 12px; font-size: 15px; resize: none; line-height: 1.45; }
+  textarea.input:focus, textarea.input.invalid { padding: 9px 11px; }
+
+  .btn {
+    height: 52px;
+    border-radius: 14px;
+    border: 1px solid var(--color-line-2);
+    background: #FFFFFF;
+    color: var(--color-ink);
+    font: inherit;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    text-decoration: none;
+    box-sizing: border-box;
+    padding: 0 16px;
+  }
+  .btn-lg { height: 56px; font-weight: 700; font-size: 17px; border-radius: 16px; }
+  .btn-primary { border: 0; background: var(--color-primary); color: #FFFFFF; }
+  .btn-ok { border: 0; background: var(--color-ok); color: #FFFFFF; font-weight: 700; }
+  .btn-danger { border: 0; background: var(--color-danger); color: #FFFFFF; font-weight: 700; }
+  .btn-danger-soft { border: 0; background: var(--color-danger-soft); color: var(--color-danger); }
+  .btn-danger-outline { border: 1px solid var(--color-danger-300); background: #FFFFFF; color: var(--color-danger); font-weight: 700; }
+  .btn:disabled, .btn[aria-disabled='true'] { background: var(--color-line-2); color: var(--color-muted); border-color: var(--color-line-2); }
+  .btn-link { border: 0; background: none; color: var(--color-primary); font: inherit; font-weight: 600; padding: 0; text-decoration: none; }
+
+  /* Плашки-сообщения (ошибки, нет сети, предупреждения). */
+  .alert { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border-radius: 12px; font-size: 14px; line-height: 1.45; border: 1px solid; }
+  .alert-error { background: var(--color-danger-soft); border-color: var(--color-danger-line); color: var(--color-danger-dark); }
+  .alert-warn { background: var(--color-warn-soft); border-color: var(--color-warn-line); color: var(--color-warn-dark); }
+  .alert-neutral { background: var(--color-soft); border-color: var(--color-line); color: var(--color-ink-2); }
+  .alert-info { background: var(--color-primary-soft); border-color: var(--color-primary-200); color: var(--color-primary-dark); }
+  .alert-ok { background: var(--color-ok-bg); border-color: var(--color-ok-line); color: var(--color-ok-dark); }
+
+  /* Шаги «1 из 3» сверху экранов подключения. */
+  .steps { display: flex; gap: 6px; }
+  .steps > span { flex: 1; height: 4px; border-radius: 2px; background: var(--color-line); }
+  .steps > span.on { background: var(--color-primary); }
+
+  .icon-btn {
+    width: 44px; height: 44px; border-radius: 50%; border: 0; background: var(--color-soft);
+    display: flex; align-items: center; justify-content: center; color: var(--color-ink); flex: none;
+  }
+
+  /* Группы строк в настройках. */
+  .group { border: 1px solid var(--color-line); border-radius: 16px; overflow: hidden; background: #FFFFFF; }
+  .group-title { margin: 0 0 8px 4px; font-size: 13px; font-weight: 700; color: var(--color-muted); text-transform: uppercase; letter-spacing: .04em; }
+  .row { display: flex; gap: 12px; align-items: center; padding: 14px; min-height: 52px; box-sizing: border-box; }
+  .row + .row { border-top: 1px solid var(--color-soft); }
+
+  .chip { padding: 4px 10px; border-radius: 8px; font-size: 14px; font-weight: 600; background: #FFFFFF; }
+}

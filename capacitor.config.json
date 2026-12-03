@@ -1,0 +1,31 @@
+{
+  "appId": "ru.geoxer.app",
+  "appName": "Geoxer",
+  "webDir": "dist",
+  "android": {
+    "adjustMarginsForEdgeToEdge": "disable",
+    "allowMixedContent": true,
+    "useLegacyBridge": true
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 600,
+      "backgroundColor": "#1D4ED8",
+      "showSpinner": false
+    },
+    "StatusBar": {
+      "overlaysWebView": true,
+      "style": "LIGHT"
+    },
+    "Keyboard": {
+      "resize": "native"
+    },
+    "LocalNotifications": {
+      "iconColor": "#1D4ED8"
+    },
+    "CapacitorSQLite": {
+      "iosDatabaseLocation": "Library/CapacitorDatabase",
+      "androidIsEncryption": false
+    }
+  }
+}

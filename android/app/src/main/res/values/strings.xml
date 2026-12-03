@@ -1,0 +1,9 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Geoxer</string>
+    <string name="title_activity_main">Geoxer</string>
+    <string name="package_name">ru.geoxer.app</string>
+    <string name="custom_url_scheme">ru.geoxer.app</string>
+    <string name="capacitor_background_geolocation_notification_channel_name">Передача геолокации во время смены</string>
+    <string name="capacitor_background_geolocation_notification_color">#1D4ED8</string>
+</resources>
