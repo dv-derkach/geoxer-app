@@ -10,7 +10,7 @@ Vue 3 + Vite + Tailwind CSS v4 внутри **Capacitor 8** (iOS и Android). С
 [`geoxer/openapi.yaml`](../geoxer/openapi.yaml), пути приложения — тег `app` (`/api/app/…`),
 вход — `POST /api/auth/login` с `"client": "app"`. Приложение меняется вслед за контрактом,
 сервер — источник правды. Макеты — страница «Мобильное приложение» в канвасе, правила —
-[geoxer/docs/design.md](../geoxer/docs/design.md).
+раздел «Дизайн» в [geoxer/README.md](../geoxer/README.md#дизайн).
 
 ## Запуск в браузере (разработка)
 
