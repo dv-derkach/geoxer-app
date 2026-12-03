@@ -11,7 +11,7 @@
       <input id="server" v-model="address" class="input" :class="{ invalid: msg?.tone === 'error' }" placeholder="например, geo.company.ru" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="url" :disabled="busy" :aria-invalid="msg?.tone === 'error'" />
     </div>
     <div v-if="msg" role="alert" class="alert" :class="'alert-' + msg.tone"><b>{{ msg.title }}</b><span>{{ msg.text }}</span></div>
-    <button v-if="PUBLIC_SERVER && !msg && !busy" type="button" class="btn-link self-start" @click="address = PUBLIC_SERVER">Использовать публичный сервер Geoxer</button>
+    <button v-if="!msg && !busy" type="button" class="btn-link self-start" @click="address = PUBLIC_SERVER">Использовать публичный сервер Geoxer</button>
     <div class="mt-auto flex flex-col gap-2.5">
       <BusyButton type="submit" :busy="busy" busy-label="Проверяем сервер…" :disabled="!address.trim()">Далее</BusyButton>
     </div>
@@ -30,7 +30,8 @@ import BusyButton from '../components/BusyButton.vue';
 import { probeServer, normalizeServer, displayServer } from '../lib/api.js';
 import { useSession } from '../stores/session.js';
 
-const PUBLIC_SERVER = import.meta.env.VITE_PUBLIC_SERVER || '';
+// Адрес публичного сервера Geoxer из сборки (VITE_PUBLIC_SERVER, обязателен — см. vite.config.js).
+const PUBLIC_SERVER = import.meta.env.VITE_PUBLIC_SERVER;
 const router = useRouter();
 const route = useRoute();
 const session = useSession();

@@ -15,25 +15,30 @@ Vue 3 + Vite + Tailwind CSS v4 внутри **Capacitor 8** (iOS и Android). С
 ## Запуск в браузере (разработка)
 
 Нужен Node.js 20.19+ (в `.nvmrc` — 26) и запущенный сервер Geoxer
-(`cd ../geoxer && docker compose up -d`, демо-режим `GEOXER_DEMO=true` в его `.env`): API на
+(`cd ../geoxer && docker compose up -d`): API на
 `localhost:8080`, панель на `localhost:8000` — подходят оба адреса, панель проксирует `/api` и `/map` на сервер.
 
 ```bash
 cd geoxer-app
+cp .env.example .env   # локальный .env уже есть: VITE_PUBLIC_SERVER=http://localhost:8000
 npm install
-npm run dev        # http://localhost:5174, адрес сервера на первом экране: localhost:8080 (или 8000)
+npm run dev            # http://localhost:5174, адрес сервера на первом экране: localhost:8080 (или 8000)
 ```
 
-Удобно открыть в DevTools режим телефона (390×844). Демо-сотрудники (пароль `demo1234`):
+Настройки — в `geoxer-app/.env` (образец с описаниями — `.env.example`), значений по умолчанию нет:
+без любой переменной Vite не запустится и не соберёт приложение.
 
-| Email | Что увидит |
-|---|---|
-| s.morozov@sevpochta.ru | смена «К выполнению» на сегодня → «Начать смену» |
-| i.petrov@sevpochta.ru | смена уже идёт (часть заказов выполнена) |
-| s.grigoreva@sevpochta.ru | сегодня смены нет, плашка об автозакрытии вчерашней |
+| Переменная | Локально | Выпуск | |
+|---|---|---|---|
+| `VITE_PUBLIC_SERVER` | `http://localhost:8000` | `https://geoxer.ru` | адрес публичного сервера для кнопки «Использовать публичный сервер Geoxer»; попадает в сборку |
+| `GEOXER_DEV_PORT` | `5174` | `5174` | порт `npm run dev` |
 
-Сервер демо-режима при каждом запуске заново заполняет базу, так что смены можно проходить
-сколько угодно раз (`cd ../geoxer && docker compose restart api`).
+Перед сборкой для пользователей (`npm run build && npx cap sync`) поставьте в `.env`
+`VITE_PUBLIC_SERVER=https://geoxer.ru`.
+
+Удобно открыть в DevTools режим телефона (390×844). Чтобы войти, нужен сотрудник с назначенной
+сменой: пригласите его из веб-панели (письмо с приглашением уходит через
+SMTP из `.env` сервера) и отправьте смену к выполнению.
 
 В браузере геолокация берётся из `navigator.geolocation` (только пока вкладка открыта);
 в режиме разработки сторы доступны из консоли как `window.__geoxer`.
@@ -88,7 +93,7 @@ src/
   lib/db.js                       очередь и кэш: SQLite на телефоне, IndexedDB в браузере
   lib/tracker.js                  фоновая геолокация (@capacitor-community/background-geolocation)
   lib/mapdata.js                  стиль карты сервера, офлайн-кэш тайлов и шрифтов района
-  lib/clock.js                    время сервера (сдвиг часов телефона; в демо у сервера свои часы)
+  lib/clock.js                    время сервера (сдвиг часов телефона)
   views/                          экраны по макетам
   components/                     карта маршрута, нижние листы, карточка заказа, окна отметки
 ```
