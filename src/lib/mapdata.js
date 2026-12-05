@@ -5,7 +5,7 @@
 //    которые сначала смотрят в кэш на телефоне (IndexedDB), потом в сеть;
 //  - при начале смены (и когда маршрут на день уже загружен) район маршрута
 //    скачивается заранее: тайлы z10–14 вокруг точек с запасом 1,5 км.
-// Если на сервере нет /map/style.json (не собраны тайлы: deploy/init.sh),
+// Если на сервере нет /map/style.json (не собраны тайлы: scripts/prepare-geodata.sh),
 // карта берёт растровые тайлы OSM — без офлайн-кэша.
 import { addProtocol, setWorkerUrl } from 'maplibre-gl';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
