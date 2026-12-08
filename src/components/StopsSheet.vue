@@ -19,22 +19,16 @@
       </li>
     </ol>
     <span v-if="more" class="text-primary font-semibold text-sm">{{ more }}</span>
-    <div v-if="endBase" class="flex gap-3 items-center py-2 text-ink-2">
-      <span class="w-7 h-7 rounded-md bg-side flex items-center justify-center flex-none"><Home :size="15" color="#fff" /></span>
-      <span class="flex-1">{{ endBase.label }}<span v-if="endBase.address" class="text-muted"> · {{ endBase.address }}</span></span>
-      <span v-if="endEta" class="text-sm text-muted tnum">~{{ endEta }}</span>
-    </div>
   </Sheet>
 </template>
 
 <script setup>
 import { computed } from 'vue';
-import { Home } from 'lucide-vue-next';
 import Sheet from './Sheet.vue';
 import StopBadge from './StopBadge.vue';
 import { windowText, hm } from '../lib/format.js';
 
-const props = defineProps({ open: Boolean, stops: Array, nextId: String, summary: String, more: String, endBase: Object, endEta: String, tz: String });
+const props = defineProps({ open: Boolean, stops: Array, nextId: String, summary: String, more: String, tz: String });
 defineEmits(['close', 'select']);
 
 const nums = computed(() => {

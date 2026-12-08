@@ -3,7 +3,7 @@
     <template #head>
       <div class="flex flex-col gap-1">
         <h2 class="h2">{{ done ? 'Заказ выполнен' : 'Почему не выполнен?' }}</h2>
-        <span class="hint">Заказ №{{ stop?.number }} · {{ stop?.address }}</span>
+        <span class="hint">{{ stop?.address }}</span>
       </div>
     </template>
 

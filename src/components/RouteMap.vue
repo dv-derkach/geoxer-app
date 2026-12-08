@@ -7,8 +7,7 @@
 
 <script setup>
 // Карта маршрута смены (MapLibre GL, тот же стиль и тайлы, что в веб-панели).
-// Линия маршрута по дорогам с белой подложкой, точки заказов с номерами по
-// порядку обхода, база — тёмный квадрат с домиком, «я» — синяя точка.
+// Линия по дорогам с белой подложкой, порядок обхода на маркерах, «я» — синяя точка.
 import { onMounted, onBeforeUnmount, ref, watch, computed } from 'vue';
 import * as maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
@@ -37,14 +36,13 @@ let ready = false;
 
 const ariaLabel = computed(() => (props.focus ? 'Точка заказа на карте' : `Маршрут: ${props.stops.length} точек`));
 
-const HOUSE = '<svg width="16" height="16" viewBox="0 0 24 24" fill="#fff"><path d="M4 20v-9l8-6 8 6v9z"/></svg>';
 const CHECK = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 const CROSS = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
 
 function stopEl(stop, n) {
   const d = document.createElement('button');
   d.type = 'button';
-  d.setAttribute('aria-label', `Заказ №${stop.number}, ${stop.address}`);
+  d.setAttribute('aria-label', `Заказ, ${stop.address}`);
   const next = stop.orderId === props.nextId;
   const base = 'display:flex;align-items:center;justify-content:center;border-radius:50%;font:700 14px Inter,sans-serif;padding:0;box-sizing:border-box;cursor:pointer;';
   if (stop.status === 'done') d.style.cssText = base + 'width:26px;height:26px;background:#15803D;border:3px solid #fff;';
@@ -53,14 +51,6 @@ function stopEl(stop, n) {
   else d.style.cssText = base + 'width:30px;height:30px;background:#fff;color:#1D4ED8;border:3px solid #1D4ED8;';
   d.innerHTML = stop.status === 'done' ? CHECK : stop.status === 'failed' ? CROSS : String(n);
   d.addEventListener('click', (e) => { e.stopPropagation(); emit('select', stop.orderId); });
-  return d;
-}
-
-function baseEl(label) {
-  const d = document.createElement('div');
-  d.setAttribute('aria-label', label);
-  d.style.cssText = 'width:30px;height:30px;border-radius:8px;background:#0F172A;border:3px solid #fff;display:flex;align-items:center;justify-content:center;box-sizing:border-box;';
-  d.innerHTML = HOUSE;
   return d;
 }
 
@@ -100,13 +90,6 @@ function draw() {
   const data = { type: 'Feature', geometry: { type: 'LineString', coordinates: line.length > 1 ? line : [] }, properties: {} };
   if (src) src.setData(data);
 
-  const sh = props.shift;
-  const bases = new Map();
-  for (const ep of [sh?.start, sh?.end]) if (ep?.kind === 'base' && ep.lat != null) bases.set(ep.baseId, ep);
-  for (const b of bases.values()) {
-    markers.push(new maplibregl.Marker({ element: baseEl(b.label) }).setLngLat([b.lng, b.lat]).addTo(map));
-    pts.push([b.lng, b.lat]);
-  }
   props.stops.forEach((s, i) => {
     markers.push(new maplibregl.Marker({ element: stopEl(s, i + 1) }).setLngLat([s.lng, s.lat]).addTo(map));
     pts.push([s.lng, s.lat]);

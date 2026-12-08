@@ -28,17 +28,8 @@
       </button>
     </div>
 
-    <!-- «Маршрут обновлён» — тёмная плашка, одного вида везде. -->
-    <Transition name="drop">
-      <div v-if="sh.toast" role="alert" class="absolute inset-x-4 z-20 flex gap-3 items-center px-3.5 py-3 rounded-[14px] bg-side text-white shadow-toast" :style="{ top: bannerTop }" @click="sh.toast = null">
-        <RefreshCw :size="20" color="#93C5FD" class="flex-none" />
-        <span class="flex-1 text-sm leading-[1.4]"><template v-if="isRouteToast"><b>Маршрут обновлён.</b> </template>{{ sh.toast.text }}</span>
-      </div>
-    </Transition>
-
-    <div v-if="banner && !sh.toast" :role="banner.tone === 'error' ? 'alert' : 'status'" class="absolute inset-x-4 z-20 flex gap-3 px-3.5 py-3 rounded-[14px] text-sm leading-[1.4] shadow-banner border" :class="toneClass[banner.tone]" :style="{ top: bannerTop }">
+    <div v-if="banner" :role="banner.tone === 'error' ? 'alert' : 'status'" class="absolute inset-x-4 z-20 flex gap-3 px-3.5 py-3 rounded-[14px] text-sm leading-[1.4] shadow-banner border" :class="toneClass[banner.tone]" :style="{ top: bannerTop }">
       <span class="flex flex-col gap-[3px] flex-1"><b>{{ banner.title }}</b><span>{{ banner.text }}</span></span>
-      <button v-if="banner.close" type="button" class="w-7 h-7 -mr-1 -mt-0.5 border-0 bg-transparent flex items-center justify-center opacity-70" aria-label="Скрыть" @click="banner.close()"><X :size="18" /></button>
     </div>
 
     <!-- Нижний лист. -->
@@ -84,17 +75,18 @@
             <BusyButton :busy="recalcBusy" variant="" :lg="false" class="flex-1" @click="recalc"><RefreshCw :size="18" />Перестроить</BusyButton>
             <button type="button" class="btn flex-1" @click="listOpen = true"><List :size="18" />Все заказы</button>
           </div>
+          <span v-if="recalcError" class="hint err" role="alert">{{ recalcError }}</span>
         </template>
         <template v-else-if="!sh.liveStops.length">
           <div class="flex flex-col gap-1.5 p-[18px] rounded-2xl bg-soft">
             <span class="font-head text-[21px] font-extrabold">Ждём заказы</span>
-            <span class="text-ink-2 leading-[1.45]">Оператор ещё не назначил заказы. Маршрут появится здесь сам, а вы получите уведомление.</span>
+            <span class="text-ink-2 leading-[1.45]">Маршрут появится здесь, когда оператор назначит заказы.</span>
           </div>
         </template>
         <template v-else>
           <div class="flex flex-col gap-1.5 p-[18px] rounded-2xl bg-ok-bg">
             <span class="font-head text-[21px] font-extrabold">Все заказы выполнены</span>
-            <span class="text-ink-2 leading-[1.45]">{{ sh.endsAtBase ? `Маршрут закончен. Можно вернуться на базу (${sh.shift.end.label}) и завершить смену.` : 'Маршрут закончен. Можно завершать смену.' }}</span>
+            <span class="text-ink-2 leading-[1.45]">Маршрут закончен. Можно завершать смену.</span>
           </div>
           <button type="button" class="btn" @click="listOpen = true"><List :size="18" />Все заказы</button>
         </template>
@@ -104,7 +96,7 @@
       <!-- До смены -->
       <template v-else-if="ready">
         <div class="flex flex-col gap-1">
-          <h1 class="h2">{{ sh.liveStops.length ? 'Маршрут на сегодня' : 'Маршрут ещё не готов' }}</h1>
+          <h1 class="h2">{{ sh.shift?.title || sh.shift?.name || 'Смена на сегодня' }}</h1>
           <span class="text-muted text-sm">{{ readySub }}</span>
         </div>
         <template v-if="sh.liveStops.length">
@@ -114,8 +106,7 @@
                 <StopBadge :stop="s" :n="i + 1" />
                 <span class="flex-1 min-w-0 flex flex-col">
                   <span class="font-medium">{{ s.address }}<template v-if="s.addressExtra">, {{ s.addressExtra }}</template></span>
-                  <span v-if="sh.toast?.newIds?.includes(s.orderId)" class="text-warn text-[13px] font-semibold">новый заказ №{{ s.number }}</span>
-                  <span v-else-if="winOf(s)" class="text-muted text-[13px]">окно {{ winOf(s) }}</span>
+                  <span v-if="winOf(s)" class="text-muted text-[13px]">окно {{ winOf(s) }}</span>
                 </span>
                 <span class="text-muted text-sm tnum">{{ s.eta ? '~' + s.eta : '' }}</span>
               </button>
@@ -144,6 +135,7 @@
         </div>
         <span v-if="sh.error" class="hint err">{{ sh.error }}</span>
       </template>
+      <span v-if="sh.actionError" class="hint err" role="alert">{{ sh.actionError }}</span>
     </section>
 
     <StopsSheet
@@ -152,8 +144,6 @@
       :next-id="active ? sh.next?.orderId : null"
       :summary="listSummary"
       :more="sh.moreText"
-      :end-base="sh.shift?.end?.kind === 'base' ? sh.shift.end : null"
-      :end-eta="sh.shift?.endEta"
       :tz="sh.tz"
       @close="listOpen = false"
       @select="(id) => { listOpen = false; openStop(id); }"
@@ -192,7 +182,7 @@
 // Главный экран: маршрут на день до смены, «Смена идёт» во время смены.
 import { ref, computed, onMounted, onBeforeUnmount, nextTick, watch } from 'vue';
 import { useRouter } from 'vue-router';
-import { Play, RefreshCw, List, CalendarDays, X } from 'lucide-vue-next';
+import { Play, RefreshCw, List, CalendarDays } from 'lucide-vue-next';
 import RouteMap from '../components/RouteMap.vue';
 import Avatar from '../components/Avatar.vue';
 import StopBadge from '../components/StopBadge.vue';
@@ -222,6 +212,7 @@ const markDone = ref(true);
 const endOpen = ref(false);
 const endBusy = ref(false);
 const recalcBusy = ref(false);
+const recalcError = ref('');
 const now = ref(serverNow());
 const queuedIds = ref([]);
 
@@ -272,7 +263,6 @@ const toneClass = {
   neutral: 'bg-soft border-line-2 text-ink-2'
 };
 const bannerTop = computed(() => (active.value ? 'calc(var(--sat) + 112px)' : 'calc(var(--sat) + 64px)'));
-const isRouteToast = computed(() => /^Оператор/.test(sh.toast?.text || ''));
 
 const tz = computed(() => sh.tz);
 const nowMin = computed(() => minutesNow(now.value, tz.value));
@@ -283,15 +273,9 @@ const banner = computed(() => {
     if (sh.gps === 'off') return { tone: 'error', title: 'Передача остановлена', text: 'Геолокация выключена в настройках телефона. Включите её, чтобы продолжить смену.' };
     if (!sh.online) return { tone: 'neutral', title: 'Нет интернета', text: 'Точки пути и отметки по заказам сохраняются на телефоне и отправятся, когда появится сеть. Маршрут работает.' };
     if (sh.gps === 'weak') return { tone: 'warn', title: 'Не удаётся определить место', text: 'Вы, вероятно, в помещении. Путь продолжится, когда сигнал вернётся.' };
-    if (sh.shift.shiftEndAt && now.value > Date.parse(sh.shift.shiftEndAt)) {
-      return { tone: 'warn', title: 'Плановое время смены закончилось', text: `Смена шла до ${sh.shift.shiftEnd}. Если вы закончили, завершите её, иначе сервер закроет смену в ${hm(sh.shift.autoCloseAt, tz.value)}.` };
-    }
-    if (nextLate.value) return { tone: 'warn', title: 'Опаздываете к заказу', text: `Прибытие ~${sh.next.eta}${sh.next.windowTo ? `, окно до ${sh.next.windowTo}` : ''}. Оператор уже видит опоздание, ничего делать не нужно.` };
     return null;
   }
   if (gpsBlocked.value) return { tone: 'error', title: 'Геолокация выключена', text: 'Без неё смену не начать. Включите геолокацию в настройках телефона.' };
-  const n = sh.visibleNotices[0];
-  if (n) return { tone: 'warn', title: 'Вчерашняя смена закрыта автоматически', text: `Вы не нажали «Завершить смену», сервер закрыл её в ${hm(n.endedAt, tz.value)}. Оператор видит пометку.`, close: () => sh.dismissNotice(n.shiftId) };
   if (!sh.online && sh.shift) return { tone: 'neutral', title: 'Нет интернета', text: `Показан маршрут, сохранённый в ${savedAtText.value}. Смену можно начать: точки пути и отметки по заказам сохранятся и отправятся позже.` };
   if (!sh.online) return { tone: 'neutral', title: 'Нет интернета', text: 'Маршрут появится, когда телефон подключится к сети.' };
   return null;
@@ -312,8 +296,8 @@ const routeSummary = computed(() => {
 const readySub = computed(() => (sh.liveStops.length ? routeSummary.value : 'Заказов пока нет') + ` · смена ${sh.shift.shiftStart}–${sh.shift.shiftEnd}`);
 const readyMore = computed(() => {
   const rest = sh.liveStops.length - 3;
-  if (rest > 0) return `Ещё ${rest} ${ordersWord(rest)} ${sh.endsAtBase ? 'и возврат на базу' : 'и можно завершать'}`;
-  return sh.endsAtBase ? 'Все заказы и возврат на базу' : 'Все заказы';
+  if (rest > 0) return `Ещё ${rest} ${ordersWord(rest)} и можно завершать`;
+  return 'Все заказы';
 });
 const canStart = computed(() => ready.value && sh.shift.date === sh.today);
 const startNote = computed(() => {
@@ -362,13 +346,16 @@ const unsentText = computed(() => {
 });
 
 async function recalc() {
-  if (!sh.online) return sh.showToast('Чтобы перестроить маршрут, нужна сеть.');
+  recalcError.value = '';
+  if (!sh.online) {
+    recalcError.value = 'Чтобы перестроить маршрут, нужна сеть.';
+    return;
+  }
   recalcBusy.value = true;
   try {
     await sh.recalculate();
-    sh.showToast('Порядок точек пересчитан от вашего места.');
   } catch (e) {
-    sh.showToast(e.isNetwork ? 'Чтобы перестроить маршрут, нужна сеть.' : e.message);
+    recalcError.value = e.isNetwork ? 'Чтобы перестроить маршрут, нужна сеть.' : e.message;
   } finally {
     recalcBusy.value = false;
   }
@@ -427,6 +414,4 @@ async function submitMark(data, resolve, reject) {
 </script>
 
 <style scoped>
-.drop-enter-active, .drop-leave-active { transition: transform .25s, opacity .25s; }
-.drop-enter-from, .drop-leave-to { transform: translateY(-12px); opacity: 0; }
 </style>

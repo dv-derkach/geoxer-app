@@ -15,47 +15,54 @@ import { kv, outbox } from '../lib/db.js';
 import { serverNow, isoAt, toServerTime } from '../lib/clock.js';
 import { startTracking, stopTracking, isTracking, currentPosition } from '../lib/tracker.js';
 import { prefetchArea } from '../lib/mapdata.js';
-import { notify, cancelNotification } from '../lib/notify.js';
 import { todayIn, ordersWord } from '../lib/format.js';
 import { useSession } from './session.js';
 
 const POLL_MS = 30_000;
-const TOAST_MS = 9_000;
-const REMIND_ID = 1; // напоминание «плановое время смены закончилось»
 
 let pollTimer = null;
 let flushTimer = null;
 let flushing = false;
-let toastTimer = null;
 let started = false;
-let selfChangeUntil = 0; // своё действие (отметка не по порядку, «Перестроить») — не показывать «Маршрут обновлён»
 
 export const isOpen = (s) => s.status === 'assigned' || s.status === 'enroute' || s.status === 'arrived' || s.status === 'created';
 const isClosed = (s) => s.status === 'done' || s.status === 'failed';
 
 function sortStops(stops) {
-  return [...stops].sort((a, b) => (a.seq ?? 1e9) - (b.seq ?? 1e9) || a.number - b.number);
+  return [...stops].sort((a, b) => (a.seq ?? 1e9) - (b.seq ?? 1e9));
+}
+
+// Сохраняем заказы и отметки из старого кэша. Линию с лишним отрезком обновит сервер.
+function upgradeCachedShift(shift) {
+  const { start, end, endEta, ...current } = shift;
+  if (!start && !end) return shift;
+
+  current.stops = shift.stops.map(({ number, ...stop }) => stop);
+  if (end?.kind === 'base' || (shift.status === 'ready' && start?.kind === 'base')) {
+    current.route = [];
+    current.routeM = 0;
+    current.remainingM = 0;
+    current.durationMin = 0;
+  }
+  return current;
 }
 
 export const useShift = defineStore('shift', {
   state: () => ({
     items: [], // смены текущей организации из /app/shifts
-    notices: [],
     shift: null, // текущая смена (dto)
-    serverShift: null, // последняя версия с сервера (для сравнения «Маршрут обновлён»)
     loading: false,
     loaded: false,
     error: null,
+    actionError: null,
     online: true,
     appActive: true,
     savedAt: null, // когда маршрут сохранён на телефоне (показываем без сети)
     gps: 'idle', // ok | weak | off
     position: null,
-    toast: null, // { text } — «Маршрут обновлён. …»
     unsent: { point: 0, complete: 0, start: 0, finish: 0 },
     photos: {}, // фото своих отметок (orderId → dataURL), пока смена открыта
-    mapBytes: null,
-    dismissedNotices: []
+    mapBytes: null
   }),
 
   getters: {
@@ -69,19 +76,17 @@ export const useShift = defineStore('shift', {
     closedCount() { return this.liveStops.filter(isClosed).length; },
     /** Следующий заказ по маршруту. */
     next() { return this.openStops[0] || null; },
-    endsAtBase: (s) => s.shift?.end?.kind === 'base',
-    /** «Ещё N заказов и можно завершать» / «…и возврат на базу». */
+    /** Остаток заказов в текущей смене. */
     moreText() {
       const n = this.openStops.length;
-      if (!n) return this.endsAtBase ? 'Осталось вернуться на базу' : '';
-      return `Ещё ${n} ${ordersWord(n)} ${this.endsAtBase ? 'и возврат на базу' : 'и можно завершать'}`;
+      if (!n) return '';
+      return `Ещё ${n} ${ordersWord(n)} и можно завершать`;
     },
     /** Ближайшая следующая смена (на будущие дни), если сегодня смены нет. */
     upcoming() {
       return this.items.filter((x) => x.status === 'ready' && x.date > this.today).sort((a, b) => (a.date + a.shiftStart).localeCompare(b.date + b.shiftStart))[0] || null;
     },
-    unsentTotal: (s) => (s.unsent.point || 0) + (s.unsent.complete || 0) + (s.unsent.start || 0) + (s.unsent.finish || 0),
-    visibleNotices: (s) => s.notices.filter((n) => !s.dismissedNotices.includes(n.shiftId))
+    unsentTotal: (s) => (s.unsent.point || 0) + (s.unsent.complete || 0) + (s.unsent.start || 0) + (s.unsent.finish || 0)
   },
 
   actions: {
@@ -108,7 +113,6 @@ export const useShift = defineStore('shift', {
           this.load({ silent: true });
         }
       });
-      this.dismissedNotices = (await kv.get('notices:dismissed')) || [];
       await this.countUnsent();
       pollTimer = setInterval(() => {
         if (!this.online || !useSession().signedIn) return;
@@ -119,12 +123,10 @@ export const useShift = defineStore('shift', {
 
     reset() {
       this.items = [];
-      this.notices = [];
+      this.actionError = null;
       this.shift = null;
-      this.serverShift = null;
       this.loaded = false;
       this.photos = {};
-      this.toast = null;
       stopTracking();
     },
 
@@ -150,8 +152,7 @@ export const useShift = defineStore('shift', {
         const r = await api.shifts.list();
         if (orgId !== this.orgId) return;
         this.items = r.items.filter((x) => x.orgId === orgId);
-        this.notices = (r.notices || []).filter((x) => x.orgId === orgId);
-        await kv.set('shifts:' + orgId, { items: this.items, notices: this.notices });
+        await kv.set('shifts:' + orgId, { items: this.items });
         const cur = this.pick(this.items);
         // Свою смену, которая на телефоне уже идёт, не теряем, пока очередь не отправлена.
         const keep = this.shift && this.shift.orgId === orgId && this.shift.status === 'active' && this.unsentTotal > 0 ? this.shift : null;
@@ -184,12 +185,11 @@ export const useShift = defineStore('shift', {
       const list = await kv.get('shifts:' + orgId);
       if (list) {
         this.items = list.items || [];
-        this.notices = list.notices || [];
       }
       const cached = await kv.get('shift:' + orgId);
       if (cached?.dto) {
         this.savedAt = cached.savedAt;
-        await this.setShift(cached.dto, false);
+        await this.setShift(upgradeCachedShift(cached.dto), false);
       }
     },
 
@@ -197,12 +197,7 @@ export const useShift = defineStore('shift', {
     async setShift(dto, fromServer) {
       const orgId = this.orgId;
       if (dto) dto = await this.overlayPending(dto);
-      if (fromServer && dto) {
-        this.diffRoute(this.serverShift, dto);
-        this.serverShift = dto;
-        this.savedAt = new Date().toISOString();
-      }
-      if (fromServer && !dto) this.serverShift = null;
+      if (fromServer && dto) this.savedAt = new Date().toISOString();
       this.shift = dto;
       if (orgId) await kv.set('shift:' + orgId, dto ? { dto, savedAt: this.savedAt } : null);
       this.syncTracking();
@@ -236,46 +231,18 @@ export const useShift = defineStore('shift', {
       return d;
     },
 
-    // ---------- «Маршрут обновлён» ----------
-
-    diffRoute(prev, next) {
-      if (!prev || !next || prev.id !== next.id || next.status !== 'active' || prev.status !== 'active') return;
-      if (Date.now() < selfChangeUntil) return;
-      const before = new Map(prev.stops.map((s) => [s.orderId, s]));
-      const added = next.stops.filter((s) => !before.has(s.orderId) && s.status !== 'cancelled');
-      const cancelled = next.stops.filter((s) => s.status === 'cancelled' && before.get(s.orderId) && before.get(s.orderId).status !== 'cancelled');
-      const nextIds = new Set(next.stops.map((s) => s.orderId));
-      const removed = prev.stops.filter((s) => !nextIds.has(s.orderId) && s.status !== 'cancelled');
-      const order = (sh) => sortStops(sh.stops.filter(isOpen)).map((s) => s.orderId).join(',');
-      const nums = (list) => list.map((s) => '№' + s.number).join(', ');
-      let text = null;
-      if (added.length) text = `Оператор добавил ${added.length > 1 ? 'заказы' : 'заказ'} ${nums(added)} — порядок точек пересчитан.`;
-      else if (cancelled.length) text = `Оператор отменил ${cancelled.length > 1 ? 'заказы' : 'заказ'} ${nums(cancelled)} — порядок пересчитан от вашего места.`;
-      else if (removed.length) text = `Оператор убрал ${removed.length > 1 ? 'заказы' : 'заказ'} ${nums(removed)} из смены.`;
-      else if (prev.routeVersion !== next.routeVersion && order(prev) !== order(next)) text = 'Оператор пересчитал маршрут — порядок точек изменился.';
-      if (!text) return;
-      this.showToast(text, added.map((s) => s.orderId));
-      if (!this.appActive) notify('Маршрут обновлён', text);
-    },
-
-    showToast(text, newIds = []) {
-      this.toast = { text, newIds };
-      clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => { this.toast = null; }, TOAST_MS);
-    },
-
     // ---------- Смена ----------
 
     /** «Начать смену» (после экрана согласия). Без геолокации — нельзя; без сети — можно. */
     async start() {
       const sh = this.shift;
       if (!sh || sh.status !== 'ready') return;
+      this.actionError = null;
       const pos = await currentPosition(); // бросает { code: 'off' }
       const at = isoAt(toServerTime(pos.time && Math.abs(Date.now() - pos.time) < 120_000 ? pos.time : Date.now()));
       await outbox.add({ kind: 'start', orgId: sh.orgId, shiftId: sh.id, payload: { lat: pos.lat, lng: pos.lng, at } });
       this.position = pos;
       await this.setShift({ ...sh, status: 'active', startedAt: at }, false);
-      this.scheduleReminder();
       await this.countUnsent();
       this.flush();
     },
@@ -288,7 +255,7 @@ export const useShift = defineStore('shift', {
           startTracking({
             intervalSec: sh.tracking?.intervalSec || 15,
             title: `Geoxer · ${sh.orgName}`,
-            text: 'Идёт передача геолокации. Смена № ' + sh.number,
+            text: sh.title ? 'Идёт передача геолокации · ' + sh.title : 'Идёт передача геолокации',
             onStatus: (s) => { this.gps = s; },
             onPosition: (loc) => { this.position = loc; },
             onPoint: (p) => this.addPoint(p)
@@ -315,9 +282,8 @@ export const useShift = defineStore('shift', {
     async complete(orderId, { done, reason, comment, photo }) {
       const sh = this.shift;
       if (!sh) return;
+      this.actionError = null;
       const at = isoAt();
-      const wasNext = this.next?.orderId === orderId;
-      if (!wasNext) selfChangeUntil = Date.now() + 60_000;
       await outbox.add({
         kind: 'complete', orgId: sh.orgId, shiftId: sh.id,
         payload: { orderId, done, reason: done ? null : reason, comment: comment?.trim() || null, photo: photo || null, at }
@@ -346,14 +312,12 @@ export const useShift = defineStore('shift', {
       await outbox.add({ kind: 'finish', orgId: sh.orgId, shiftId: sh.id, payload: { at } });
       await stopTracking();
       this.gps = 'idle';
-      cancelNotification(REMIND_ID);
       const d = { ...sh, status: 'done', endedAt: at };
       this.shift = d;
       await kv.set('shift:' + sh.orgId, { dto: d, savedAt: this.savedAt });
       this.photos = {};
       await this.countUnsent();
       await this.flush();
-      this.showToast('Смена завершена. Спасибо!');
       if (this.online) this.load({ silent: true });
     },
 
@@ -362,21 +326,8 @@ export const useShift = defineStore('shift', {
       const sh = this.shift;
       if (!sh) return;
       await this.flush();
-      selfChangeUntil = Date.now() + 30_000;
       const dto = await api.shifts.recalculate(sh.orgId, sh.id);
       await this.setShift(dto, true);
-    },
-
-    scheduleReminder() {
-      const sh = this.shift;
-      if (!sh?.shiftEndAt) return;
-      const at = Date.parse(sh.shiftEndAt) - (serverNow() - Date.now());
-      if (at > Date.now()) notify('Плановое время смены закончилось', 'Если вы закончили, завершите смену в приложении.', { id: REMIND_ID, at });
-    },
-
-    dismissNotice(id) {
-      this.dismissedNotices = [...this.dismissedNotices, id].slice(-20);
-      kv.set('notices:dismissed', this.dismissedNotices);
     },
 
     // ---------- Очередь ----------
@@ -426,10 +377,10 @@ export const useShift = defineStore('shift', {
             // автоматически и т. п.) — убираем из очереди, чтобы не мешало остальному.
             await outbox.remove(batch.map((b) => b.id));
             if (head.kind === 'start') {
-              this.showToast('Смену не удалось начать: ' + e.message);
+              this.actionError = 'Смену не удалось начать: ' + e.message;
               await this.dropShift(head.shiftId);
             } else if (head.kind === 'complete' && e.code === 'order_closed') {
-              this.showToast('Заказ уже закрыт на сервере — например, его отменил оператор.');
+              this.actionError = 'Заказ уже закрыт на сервере.';
             } else if (head.kind === 'point' && e.code === 'bad_status') {
               await this.dropShift(head.shiftId);
             }
@@ -458,8 +409,6 @@ export const useShift = defineStore('shift', {
       const sh = this.shift;
       if (!sh || !['ready', 'active'].includes(sh.status)) return;
       const pts = sh.stops.map((s) => ({ lat: s.lat, lng: s.lng }));
-      if (sh.start?.lat) pts.push({ lat: sh.start.lat, lng: sh.start.lng });
-      if (sh.end?.lat) pts.push({ lat: sh.end.lat, lng: sh.end.lng });
       if (this.position) pts.push(this.position);
       if (!pts.length) return;
       const key = sh.id + ':' + sh.stops.map((s) => s.orderId).sort().join(',');

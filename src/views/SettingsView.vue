@@ -36,11 +36,6 @@
     <section>
       <h2 class="group-title">Приложение</h2>
       <div class="group">
-        <label v-if="notifOk" class="row"><span class="flex-1 font-medium">Уведомления о маршруте</span><input v-model="notifRoute" type="checkbox" class="toggle" @change="saveNotif" /></label>
-        <div v-else class="row flex-wrap">
-          <span class="flex-1 flex flex-col"><span class="font-medium">Уведомления о маршруте</span><span class="text-warn-ink text-[13px]">Выключены в настройках телефона. Вы не узнаете, что маршрут изменился.</span></span>
-          <button type="button" class="h-9 px-3 rounded-lg border border-line-2 bg-white font-[inherit] text-sm font-semibold" @click="enableNotif">Включить</button>
-        </div>
         <div class="row"><span class="flex-1 font-medium">Карта района без сети</span><span class="text-sm text-muted">{{ mapText }}</span></div>
         <div class="row"><span class="flex-1 font-medium">Неотправленные данные</span><span class="text-sm" :class="sh.unsentTotal ? 'text-warn-ink font-semibold' : 'text-muted'">{{ unsentText }}</span></div>
       </div>
@@ -63,7 +58,7 @@
 
 <script setup>
 // Настройки: профиль, организации (переключение — не во время смены),
-// учётная запись, уведомления, карта без сети, неотправленные данные, выход.
+// учётная запись, карта без сети, неотправленные данные, выход.
 import { ref, computed, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
 import { ChevronRight, Check } from 'lucide-vue-next';
@@ -75,16 +70,12 @@ import { useSession } from '../stores/session.js';
 import { useShift } from '../stores/shift.js';
 import { ROLE_LABEL, bytes, plural } from '../lib/format.js';
 import { APP_VERSION } from '../lib/platform.js';
-import { notificationsAllowed, askNotifications } from '../lib/notify.js';
-import { getPref, setPref } from '../lib/prefs.js';
 import { offlineMapInfo } from '../lib/mapdata.js';
 
 const router = useRouter();
 const session = useSession();
 const sh = useShift();
 const logoutOpen = ref(false);
-const notifOk = ref(true);
-const notifRoute = ref(true);
 const mapInfo = ref(null);
 
 const locked = computed(() => sh.shift?.status === 'active');
@@ -93,8 +84,6 @@ const orgs = computed(() => session.orgs.filter((o) => o.role === 'employee'));
 onMounted(async () => {
   session.refresh();
   sh.countUnsent();
-  notifOk.value = await notificationsAllowed();
-  notifRoute.value = (await getPref('notify:route', true)) !== false;
   mapInfo.value = await offlineMapInfo();
 });
 
@@ -114,8 +103,6 @@ const unsentText = computed(() => {
   return parts.join(', ') + ' · ждут сети';
 });
 
-function saveNotif() { setPref('notify:route', notifRoute.value); }
-async function enableNotif() { notifOk.value = await askNotifications(); }
 
 async function switchTo(o) {
   if (locked.value) return;
@@ -131,10 +118,3 @@ async function logout() {
   router.replace('/login');
 }
 </script>
-
-<style scoped>
-.toggle { appearance: none; width: 51px; height: 31px; border-radius: 16px; background: var(--color-line-2); position: relative; transition: background .2s; flex: none; margin: 0; }
-.toggle::after { content: ''; position: absolute; top: 2px; left: 2px; width: 27px; height: 27px; border-radius: 50%; background: #fff; box-shadow: 0 2px 4px rgba(0,0,0,.2); transition: transform .2s; }
-.toggle:checked { background: var(--color-ok); }
-.toggle:checked::after { transform: translateX(20px); }
-</style>

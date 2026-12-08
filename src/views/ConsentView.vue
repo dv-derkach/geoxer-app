@@ -7,7 +7,7 @@
     <ul class="list-none m-0 p-0 flex flex-col gap-4">
       <li class="flex gap-3.5"><span class="ic"><Play :size="20" /></span><span class="leading-[1.45]"><b>Вы сами начинаете и завершаете смену.</b> <span class="text-muted">Вне смены приложение ничего не передаёт.</span></span></li>
       <li class="flex gap-3.5"><span class="ic"><Clock :size="20" /></span><span class="leading-[1.45]"><b>Точка раз в {{ interval }} секунд.</b> <span class="text-muted">Без сети точки копятся на телефоне и отправляются позже.</span></span></li>
-      <li class="flex gap-3.5"><span class="ic"><Eye :size="20" /></span><span class="leading-[1.45]"><b>Всегда видно, что идёт передача.</b> <span class="text-muted">Пока смена открыта, на экране и в уведомлениях есть индикатор.</span></span></li>
+      <li class="flex gap-3.5"><span class="ic"><Eye :size="20" /></span><span class="leading-[1.45]"><b>Всегда видно, что идёт передача.</b> <span class="text-muted">Во время смены приложение показывает состояние геолокации.</span></span></li>
       <li class="flex gap-3.5"><span class="ic"><CalendarClock :size="20" /></span><span class="leading-[1.45]"><b>Путь хранится {{ days }} {{ daysWord }}</b> <span class="text-muted">и затем удаляется.</span></span></li>
     </ul>
     <p class="m-0 text-muted text-sm leading-normal">Окно показывается перед каждой сменой. Доступ к геолокации «Всегда» нужен, чтобы путь записывался при выключенном экране.</p>
@@ -32,7 +32,6 @@ import { useSession } from '../stores/session.js';
 import { useShift } from '../stores/shift.js';
 import { currentPosition, openLocationSettings } from '../lib/tracker.js';
 import { plural } from '../lib/format.js';
-import { askNotifications } from '../lib/notify.js';
 
 const router = useRouter();
 const route = useRoute();
@@ -50,13 +49,10 @@ async function agree() {
   busy.value = true;
   error.value = null;
   try {
-    // Сначала геолокация, потом уведомления, и только потом начало смены:
-    // Android показывает один запрос разрешения за раз (второй одновременный
-    // сразу считается отказом), а уведомление фоновой службы, запущенной до
-    // разрешения на уведомления, так и не появится в шторке.
-    await currentPosition().catch((e) => { if (!route.query.intro) throw e; });
-    await askNotifications().catch(() => {});
-    if (route.query.intro) return router.replace('/');
+    if (route.query.intro) {
+      await currentPosition().catch(() => {});
+      return router.replace('/');
+    }
     await sh.start();
     router.replace('/');
   } catch (e) {

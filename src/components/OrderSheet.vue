@@ -1,8 +1,8 @@
 <template>
-  <Sheet :open="!!stop" :label="stop ? `Заказ №${stop.number}` : ''" divider @close="$emit('close')">
+  <Sheet :open="!!stop" label="Заказ" divider @close="$emit('close')">
     <template #head>
       <div v-if="stop" class="flex items-center gap-2.5">
-        <h2 class="h2 flex-1">Заказ №{{ stop.number }}</h2>
+        <h2 class="h2 flex-1">Заказ</h2>
         <span class="px-2.5 py-1 rounded-lg text-[13px] font-semibold flex-none" :style="{ background: chip[1], color: chip[2] }">{{ chip[0] }}</span>
       </div>
     </template>
